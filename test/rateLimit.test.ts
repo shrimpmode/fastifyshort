@@ -1,12 +1,10 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.ts";
-import { createDb } from "../src/db/client.ts";
 import { seedApiKey } from "./helpers/apiKey.ts";
 import { resetDb } from "./helpers/resetDb.ts";
+import { createTestDb } from "./helpers/testDb.ts";
 
-const db = createDb(
-  process.env.DATABASE_URL ?? "postgres://postgres:postgres@localhost:5432/url_shortener",
-);
+const db = createTestDb();
 
 describe("rate limiting", () => {
   it("returns 429 once the per-IP redirect limit is exceeded", async () => {
