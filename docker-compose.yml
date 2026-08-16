@@ -1,0 +1,60 @@
+services:
+  postgres:
+    image: postgres:18.6
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: url_shortener
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+  valkey:
+    image: valkey/valkey:9.1.1
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+  # Two fixed replicas + a static nginx upstream, rather than a scaled
+  # service + dynamic discovery, so the shared Valkey-backed cache and
+  # rate-limit state is actually exercised locally, not just assumed correct.
+  app1: &app
+    build: .
+    environment: &app-env
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/url_shortener
+      REDIS_URL: redis://valkey:6379
+      ADMIN_MASTER_KEY: ${ADMIN_MASTER_KEY:-dev-master-key}
+      PORT: "3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+
+  app2:
+    <<: *app
+    environment:
+      <<: *app-env
+
+  nginx:
+    image: nginx:1.27
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - app1
+      - app2
+
+volumes:
+  pgdata:
